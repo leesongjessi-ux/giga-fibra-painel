@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GIGA+ Fibra - Painel Administrativo de Transferências</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        darkBg: '#0f172a',
+                        cardBg: '#1e293b',
+                        accentBlue: '#3b82f6',
+                        accentGreen: '#10b981',
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- SheetJS para ler Excel -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- FontAwesome para Ícones -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body class="bg-darkBg text-slate-100 min-h-screen font-sans antialiased selection:bg-accentBlue selection:text-white">
+
+    <!-- TELA DE LOGIN -->
+    <div id="loginScreen" class="flex items-center justify-center min-h-screen px-4">
+        <div class="bg-cardBg border border-slate-800 p-8 rounded-2xl shadow-2xl w-full max-w-md relative overflow-hidden">
+            <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-accentBlue to-accentGreen"></div>
+            <div class="text-center mb-8">
+                <h1 class="text-2xl font-bold tracking-tight text-white"><span class="text-accentGreen">GIGA+</span> Fibra</h1>
+                <p class="text-sm text-slate-400 mt-1">Painel Administrativo de Auditoria</p>
+            </div>
+            <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold uppercase text-slate-400 mb-1">Usuário Admin</label>
+                    <input type="text" id="username" required class="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2.5 text-sm text-white focus:outline-none focus:border-accentBlue transition">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold uppercase text-slate-400 mb-1">Senha</label>
+                    <input type="password" id="password" required class="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2.5 text-sm text-white focus:outline-none focus:border-accentBlue transition">
+                </div>
+                <button type="submit" class="w-full bg-gradient-to-r from-accentBlue to-blue-600 hover:from-blue-600 hover:to-accentBlue text-white font-medium py-2.5 rounded-lg transition shadow-lg shadow-blue-500/20">
+                    Entrar no Sistema
+                </button>
+                <p id="loginError" class="text-red-400 text-xs text-center hidden mt-2">Usuário ou senha incorretos. (Use admin / admin)</p>
+            </form>
+        </div>
+    </div>
+
+    <!-- PAINEL PRINCIPAL -->
+    <div id="dashboardScreen" class="hidden min-h-screen flex flex-col">
+        <!-- Header -->
+        <header class="bg-cardBg border-b border-slate-800 sticky top-0 z-50">
+            <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <div class="bg-accentGreen/10 border border-accentGreen/20 p-2 rounded-lg text-accentGreen">
+                        <i class="fa-solid fa-chart-pie"></i>
+                    </div>
+                    <div>
+                        <h2 class="font-bold text-lg text-white">GIGA+ Fibra <span class="text-xs font-normal bg-accentBlue/20 text-accentBlue px-2 py-0.5 rounded ml-2">Admin</span></h2>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <span class="text-xs text-slate-400"><i class="fa-solid fa-user-shield mr-1"></i> Administrador</span>
+                    <button onclick="handleLogout()" class="text-slate-400 hover:text-red-400 text-sm transition"><i class="fa-solid fa-right-from-bracket"></i> Sair</button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="max-w-7xl mx-auto px-4 py-8 flex-1 w-full space-y-8">
+            
+            <!-- Upload Box -->
+            <div class="bg-cardBg border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col md:flex-row items-center justify-between gap-4">
+                <div>
+                    <h3 class="text-lg font-semibold text-white">Importar Planilha de Transferências</h3>
+                    <p class="text-sm text-slate-400">Carregue o arquivo Excel (.xlsx ou .csv) contendo as colunas J (Canal), M (Parceira), O (Usuário) e Q (Data/Hora).</p>
+                </div>
+                <label class="cursor-pointer bg-accentBlue hover:bg-blue-600 text-white px-6 py-3 rounded-xl font-medium transition flex items-center space-x-2 shadow-lg shadow-blue-500/20">
+                    <i class="fa-solid fa-file-excel"></i>
+                    <span>Selecionar Excel</span>
+                    <input type="file" id="excelFile" accept=".xlsx, .xls, .csv" class="hidden" onchange="processExcel(event)">
+                </label>
+            </div>
+
+            <!-- Loader -->
+            <div id="loadingBox" class="hidden bg-cardBg border border-slate-800 rounded-2xl p-8 text-center space-y-4">
+                <div class="inline-block animate-spin text-accentBlue text-3xl">
+                    <i class="fa-solid fa-circle-notch"></i>
+                </div>
+                <h4 class="text-white font-medium">Processando base de dados... Por favor, aguarde.</h4>
+            </div>
+
+            <!-- Resultados -->
+            <div id="resultsArea" class="space-y-8 hidden">
+                
+                <!-- Barra de Pesquisa Global -->
+                <div class="bg-cardBg border border-slate-800 rounded-2xl p-4 shadow-lg flex items-center space-x-4">
+                    <div class="text-accentBlue pl-2"><i class="fa-solid fa-magnifying-glass text-lg"></i></div>
+                    <input type="text" id="searchInput" oninput="renderAllTables()" placeholder="Pesquisa geral em todas as tabelas (parceira/canal ou vendedor)..." class="w-full bg-transparent border-none text-white focus:outline-none placeholder-slate-500 text-sm">
+                </div>
+
+                <!-- Grid de Tabelas -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <!-- Parceiras/Canal -->
+                    <div class="bg-cardBg border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col space-y-4">
+                        <div class="flex items-center justify-between">
+                            <h4 class="font-semibold text-white flex items-center space-x-2">
+                                <i class="fa-solid fa-building text-accentBlue"></i>
+                                <span>Transferências por Parceiras / Canal (Col. M ou J)</span>
+                            </h4>
+                        </div>
+                        <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 max-h-40 overflow-y-auto space-y-1.5" id="checkboxContainerParceiras">
+                            <p class="text-xs text-slate-500 italic">Carregue a planilha para listar as opções</p>
+                        </div>
+                        <div class="overflow-x-auto bg-slate-900/50 rounded-xl border border-slate-800/80 max-h-80">
+                            <table class="w-full text-left border-collapse text-sm">
+                                <thead class="sticky top-0 bg-slate-900">
+                                    <tr class="border-b border-slate-800 text-slate-400 text-xs uppercase">
+                                        <th class="p-3">Parceira / Canal</th>
+                                        <th class="p-3 text-right">Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbodyParceiras" class="divide-y divide-slate-800/50 text-slate-300"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Top Usuários -->
+                    <div class="bg-cardBg border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col space-y-4">
+                        <div class="flex items-center justify-between">
+                            <h4 class="font-semibold text-white flex items-center space-x-2">
+                                <i class="fa-solid fa-users text-accentGreen"></i>
+                                <span>Top Usuários (Coluna O)</span>
+                            </h4>
+                        </div>
+                        <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 max-h-40 overflow-y-auto space-y-1.5" id="checkboxContainerTopUsers">
+                            <p class="text-xs text-slate-500 italic">Carregue a planilha para listar as opções</p>
+                        </div>
+                        <div class="overflow-x-auto bg-slate-900/50 rounded-xl border border-slate-800/80 max-h-80">
+                            <table class="w-full text-left border-collapse text-sm">
+                                <thead class="sticky top-0 bg-slate-900">
+                                    <tr class="border-b border-slate-800 text-slate-400 text-xs uppercase">
+                                        <th class="p-3">Usuário</th>
+                                        <th class="p-3 text-right">Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbodyTopUsers" class="divide-y divide-slate-800/50 text-slate-300"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Fora do Horário -->
+                <div class="bg-cardBg border border-slate-800 rounded-2xl p-6 shadow-xl space-y-4">
+                    <div>
+                        <h4 class="font-semibold text-white flex items-center space-x-2">
+                            <i class="fa-solid fa-triangle-exclamation text-amber-500"></i>
+                            <span>Movimentações Fora do Horário (07:00h às 21:00h - Coluna Q)</span>
+                        </h4>
+                        <p class="text-xs text-slate-400 mt-0.5">Usuários e volume de ocorrências fora do horário permitido.</p>
+                    </div>
+                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 max-h-40 overflow-y-auto space-y-1.5" id="checkboxContainerForaHorario">
+                        <p class="text-xs text-slate-500 italic">Carregue a planilha para listar as opções</p>
+                    </div>
+                    <div class="overflow-x-auto bg-slate-900/50 rounded-xl border border-slate-800/80 max-h-80">
+                        <table class="w-full text-left border-collapse text-sm">
+                            <thead class="sticky top-0 bg-slate-900">
+                                <tr class="border-b border-slate-800 text-slate-400 text-xs uppercase">
+                                    <th class="p-3">Usuário</th>
+                                    <th class="p-3 text-right">Qtd. Fora do Horário</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbodyForaHorario" class="divide-y divide-slate-800/50 text-slate-300"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Por Data, Parceira e Usuário -->
+                <div class="bg-cardBg border border-slate-800 rounded-2xl p-6 shadow-xl space-y-4">
+                    <div>
+                        <h4 class="font-semibold text-white flex items-center space-x-2">
+                            <i class="fa-solid fa-calendar-days text-accentBlue"></i>
+                            <span>Contagem por Data, Parceira e Usuário</span>
+                        </h4>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-400 mb-1 uppercase"><i class="fa-solid fa-filter mr-1"></i> Filtrar por Datas:</label>
+                        <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 max-h-40 overflow-y-auto space-y-1.5" id="checkboxContainerDatas">
+                            <p class="text-xs text-slate-500 italic">Carregue a planilha para listar as datas</p>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto bg-slate-900/50 rounded-xl border border-slate-800/80 max-h-96">
+                        <table class="w-full text-left border-collapse text-sm">
+                            <thead class="sticky top-0 bg-slate-900">
+                                <tr class="border-b border-slate-800 text-slate-400 text-xs uppercase">
+                                    <th class="p-3">Data</th>
+                                    <th class="p-3">Parceira</th>
+                                    <th class="p-3">Usuário</th>
+                                    <th class="p-3 text-right">Contagem</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbodyPorDia" class="divide-y divide-slate-800/50 text-slate-300"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- Script Principal com Formato de Data MM/DD/AAAA -->
+    <script>
+        let globalProcessedRows = [];
+        let availableParceiras = [];
+        let availableUsers = [];
+        let availableForaUsers = [];
+        let availableDatas = [];
+
+        function handleLogin(e) {
+            e.preventDefault();
+            const user = document.getElementById('username').value;
+            const pass = document.getElementById('password').value;
+
+            if (user === 'admin' && pass === 'admin') {
+                document.getElementById('loginScreen').classList.add('hidden');
+                document.getElementById('dashboardScreen').classList.remove('hidden');
+            } else {
+                document.getElementById('loginError').classList.remove('hidden');
+            }
+        }
+
+        function handleLogout() {
+            document.getElementById('dashboardScreen').classList.add('hidden');
+            document.getElementById('loginScreen').classList.remove('hidden');
+            document.getElementById('username').value = '';
+            document.getElementById('password').value = '';
+            document.getElementById('resultsArea').classList.add('hidden');
+            document.getElementById('loadingBox').classList.add('hidden');
+        }
+
+        // Conversor de data configurado estritamente para o formato mm/dd/aaaa
+        function excelDateToJSDate(serial) {
+            if (!serial) return "";
+            if (typeof serial === 'string') {
+                let cleanStr = serial.trim();
+                return cleanStr;
+            }
+            
+            const num = Number(serial);
+            if (isNaN(num)) return String(serial);
+
+            const utc_days = Math.floor(num - 25569);
+            const utc_value = utc_days * 86400;
+            const date_info = new Date(utc_value * 1000);
+
+            // Mês primeiro, dia depois (MM/DD/YYYY)
+            const month = String(date_info.getUTCMonth() + 1).padStart(2, '0');
+            const day = String(date_info.getUTCDate()).padStart(2, '0');
+            const year = date_info.getUTCFullYear();
+
+            const fractional_day = num - Math.floor(num);
+            let total_seconds = Math.round(fractional_day * 86400);
+
+            const hours = String(Math.floor(total_seconds / 3600)).padStart(2, '0');
+            total_seconds %= 3600;
+            const minutes = String(Math.floor(total_seconds / 60)).padStart(2, '0');
+            const seconds = String(total_seconds % 60).padStart(2, '0');
+
+            return `${month}/${day}/${year} ${hours}:${minutes}:${seconds}`;
+        }
+
+        function processExcel(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            document.getElementById('loadingBox').classList.remove('hidden');
+            document.getElementById('resultsArea').classList.add('hidden');
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                setTimeout(() => {
+                    try {
+                        const data = new Uint8Array(e.target.result);
+                        const workbook = XLSX.read(data, {type: 'array'});
+                        const firstSheetName = workbook.SheetNames[0];
+                        const worksheet = workbook.Sheets[firstSheetName];
+                        
+                        const rows = XLSX.utils.sheet_to_json(worksheet, {header: 1});
+                        
+                        if(rows.length < 2) {
+                            alert('A planilha está vazia ou sem dados.');
+                            document.getElementById('loadingBox').classList.add('hidden');
+                            return;
+                        }
+
+                        const dataRows = rows.slice(1);
+                        globalProcessedRows = [];
+                        let setParc = new Set();
+                        let setUser = new Set();
+                        let setForaUser = new Set();
+                        let setDate = new Set();
+
+                        dataRows.forEach(row => {
+                            let parceira = row[12] !== undefined && row[12] !== null ? String(row[12]).trim() : "";
+                            const canal = row[9] !== undefined && row[9] !== null ? String(row[9]).trim() : "";
+                            
+                            if (!parceira || parceira.toLowerCase() === "não especificado" || parceira.toLowerCase() === "nao especificado") {
+                                parceira = canal ? canal : "Não especificado";
+                            }
+
+                            const usuario = row[14] !== undefined && row[14] !== null ? String(row[14]).trim() : "Não especificado";
+                            const rawQ = row[16];
+                            const dataHoraFormatted = excelDateToJSDate(rawQ);
+
+                            let dataPart = "";
+                            let horaPart = "00:00:00";
+
+                            if (dataHoraFormatted) {
+                                const parts = dataHoraFormatted.split(' ');
+                                dataPart = parts[0] || "";
+                                horaPart = parts[1] || "00:00:00";
+                            }
+
+                            let isForaHorario = false;
+                            if (horaPart) {
+                                const hM = horaPart.split(':');
+                                const hora = parseInt(hM[0], 10);
+                                const minuto = parseInt(hM[1], 10);
+
+                                if (!isNaN(hora)) {
+                                    if (hora < 7 || hora > 21) {
+                                        isForaHorario = true;
+                                    } else if (hora === 21 && minuto > 0) {
+                                        isForaHorario = true;
+                                    }
+                                }
+                            }
+
+                            setParc.add(parceira);
+                            setUser.add(usuario);
+                            if (isForaHorario) setForaUser.add(usuario);
+                            if (dataPart) setDate.add(dataPart);
+
+                            globalProcessedRows.push({
+                                parceira,
+                                usuario,
+                                dataHora: dataHoraFormatted,
+                                data: dataPart,
+                                hora: horaPart,
+                                isForaHorario
+                            });
+                        });
+
+                        availableParceiras = Array.from(setParc).sort();
+                        availableUsers = Array.from(setUser).sort();
+                        availableForaUsers = Array.from(setForaUser).sort();
+                        
+                        // Ordenação cronológica correta baseada no formato MM/DD/YYYY
+                        availableDatas = Array.from(setDate).sort((a, b) => {
+                            const [mA, dA, yA] = a.split('/');
+                            const [mB, dB, yB] = b.split('/');
+                            return new Date(`${yA}-${mA}-${dA}`) - new Date(`${yB}-${mB}-${dB}`);
+                        });
+
+                        buildCheckboxes('checkboxContainerParceiras', availableParceiras, 'chk-parc');
+                        buildCheckboxes('checkboxContainerTopUsers', availableUsers, 'chk-user');
+                        buildCheckboxes('checkboxContainerForaHorario', availableForaUsers, 'chk-fora');
+                        buildCheckboxes('checkboxContainerDatas', availableDatas, 'chk-data');
+
+                        renderAllTables();
+                        document.getElementById('loadingBox').classList.add('hidden');
+                        document.getElementById('resultsArea').classList.remove('hidden');
+                    } catch (err) {
+                        console.error(err);
+                        alert('Erro ao ler o arquivo Excel. Certifique-se de que é um arquivo válido.');
+                        document.getElementById('loadingBox').classList.add('hidden');
+                    }
+                }, 50);
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function buildCheckboxes(containerId, items, className) {
+            const container = document.getElementById(containerId);
+            let html = `
+                <div class="flex items-center space-x-2 pb-1 border-b border-slate-800 mb-1">
+                    <input type="checkbox" checked onchange="toggleSelectAll(this, '${className}')" class="rounded bg-slate-800 border-slate-700 text-accentBlue focus:ring-0">
+                    <span class="text-xs font-bold text-slate-300">Selecionar Todos</span>
+                </div>
+            `;
+            items.forEach(item => {
+                html += `
+                    <label class="flex items-center space-x-2 text-xs text-slate-300 cursor-pointer hover:text-white">
+                        <input type="checkbox" value="${item}" checked onchange="renderAllTables()" class="${className} rounded bg-slate-800 border-slate-700 text-accentBlue focus:ring-0">
+                        <span class="truncate">${item}</span>
+                    </label>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        function toggleSelectAll(master, className) {
+            const checkboxes = document.querySelectorAll(`.${className}`);
+            checkboxes.forEach(chk => {
+                chk.checked = master.checked;
+            });
+            renderAllTables();
+        }
+
+        function getCheckedValues(className) {
+            const checkboxes = document.querySelectorAll(`.${className}:checked`);
+            return Array.from(checkboxes).map(chk => chk.value);
+        }
+
+        let searchTimeout;
+        function renderAllTables() {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(() => {
+                const globalTerm = document.getElementById('searchInput').value.toLowerCase();
+                const checkedParc = getCheckedValues('chk-parc');
+                const checkedUser = getCheckedValues('chk-user');
+                const checkedFora = getCheckedValues('chk-fora');
+                const checkedData = getCheckedValues('chk-data');
+
+                let parceirasMap = {};
+                let usuariosMap = {};
+                let foraHorarioMap = {};
+                let porDiaMap = {};
+
+                globalProcessedRows.forEach(item => {
+                    if (globalTerm) {
+                        const matchP = item.parceira.toLowerCase().includes(globalTerm);
+                        const matchU = item.usuario.toLowerCase().includes(globalTerm);
+                        if (!matchP && !matchU) return;
+                    }
+
+                    parceirasMap[item.parceira] = (parceirasMap[item.parceira] || 0) + 1;
+                    usuariosMap[item.usuario] = (usuariosMap[item.usuario] || 0) + 1;
+
+                    if (item.isForaHorario) {
+                        foraHorarioMap[item.usuario] = (foraHorarioMap[item.usuario] || 0) + 1;
+                    }
+
+                    const [m, d, y] = item.data.split('/');
+                    const sortKey = `${y}-${m}-${d}___${item.parceira}___${item.usuario}`;
+                    
+                    if (!porDiaMap[sortKey]) {
+                        porDiaMap[sortKey] = {
+                            dataOriginal: item.data,
+                            parceira: item.parceira,
+                            usuario: item.usuario,
+                            count: 0
+                        };
+                    }
+                    porDiaMap[sortKey].count += 1;
+                });
+
+                // 1. Renderizar Parceiras
+                let htmlParceiras = "";
+                Object.entries(parceirasMap)
+                    .sort((a,b) => b[1] - a[1])
+                    .forEach(([parceira, count]) => {
+                        if (!checkedParc.includes(parceira)) return;
+                        htmlParceiras += `<tr class="hover:bg-slate-800/40"><td class="p-3">${parceira}</td><td class="p-3 text-right font-semibold text-accentBlue">${count}</td></tr>`;
+                    });
+                if(!htmlParceiras) htmlParceiras = `<tr><td colspan="2" class="p-4 text-center text-slate-500">Nenhum registro encontrado</td></tr>`;
+                document.getElementById('tbodyParceiras').innerHTML = htmlParceiras;
+
+                // 2. Renderizar Usuários
+                let htmlUsers = "";
+                Object.entries(usuariosMap)
+                    .sort((a,b) => b[1] - a[1])
+                    .forEach(([user, count]) => {
+                        if (!checkedUser.includes(user)) return;
+                        htmlUsers += `<tr class="hover:bg-slate-800/40"><td class="p-3">${user}</td><td class="p-3 text-right font-semibold text-accentGreen">${count}</td></tr>`;
+                    });
+                if(!htmlUsers) htmlUsers = `<tr><td colspan="2" class="p-4 text-center text-slate-500">Nenhum registro encontrado</td></tr>`;
+                document.getElementById('tbodyTopUsers').innerHTML = htmlUsers;
+
+                // 3. Renderizar Fora do Horário
+                let htmlFora = "";
+                Object.entries(foraHorarioMap)
+                    .sort((a,b) => b[1] - a[1])
+                    .forEach(([user, count]) => {
+                        if (!checkedFora.includes(user)) return;
+                        htmlFora += `<tr class="hover:bg-slate-800/40"><td class="p-3">${user}</td><td class="p-3 text-right font-semibold text-amber-400">${count}</td></tr>`;
+                    });
+                if(!htmlFora) htmlFora = `<tr><td colspan="2" class="p-4 text-center text-slate-500">Nenhum registro encontrado</td></tr>`;
+                document.getElementById('tbodyForaHorario').innerHTML = htmlFora;
+
+                // 4. Renderizar Por Data | Parceira | Usuário | Contagem
+                let htmlPorDia = "";
+                Object.entries(porDiaMap)
+                    .sort()
+                    .forEach(([sortKey, obj]) => {
+                        if (!checkedData.includes(obj.dataOriginal)) return;
+                        if (!checkedParc.includes(obj.parceira)) return;
+                        if (!checkedUser.includes(obj.usuario)) return;
+
+                        htmlPorDia += `
+                            <tr class="hover:bg-slate-800/40">
+                                <td class="p-3">${obj.dataOriginal}</td>
+                                <td class="p-3">${obj.parceira}</td>
+                                <td class="p-3">${obj.usuario}</td>
+                                <td class="p-3 text-right font-semibold text-accentBlue">${obj.count}</td>
+                            </tr>
+                        `;
+                    });
+                if(!htmlPorDia) htmlPorDia = `<tr><td colspan="4" class="p-4 text-center text-slate-500">Nenhum registro encontrado</td></tr>`;
+                document.getElementById('tbodyPorDia').innerHTML = htmlPorDia;
+
+            }, 100);
+        }
+    </script>
+</body>
+</html>
